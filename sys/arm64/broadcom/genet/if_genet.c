@@ -1536,8 +1536,17 @@ static void
 gen_intr2(void *arg)
 {
 	struct gen_softc *sc = arg;
+	uint32_t stat, mask, val;
 
-	device_printf(sc->dev, "gen_intr2\n");
+	GEN_LOCK(sc);
+	stat = RD4(sc, GENET_INTRL2_1_STAT);
+	mask = RD4(sc, GENET_INTRL2_1_STAT_MASK);
+	val = stat & ~mask;
+	WR4(sc, GENET_INTRL2_1_CLEAR, val);
+	GEN_UNLOCK(sc);
+
+	device_printf(sc->dev, "gen_intr2 stat=0x%08x mask=0x%08x ack=0x%08x\n",
+	    stat, mask, val);
 }
 
 static int
