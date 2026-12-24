@@ -442,7 +442,9 @@ regfix_new_pass(device_t dev)
 		return;
 
 	/* Register regulator. */
-	regnode_fixed_register(sc->dev, &sc->init_def);
+	rv = regnode_fixed_register(sc->dev, &sc->init_def);
+	if (rv != 0)
+		return;
 	sc->attach_done = true;
 }
 
@@ -494,8 +496,9 @@ regfix_attach(device_t dev)
 	}
 
 	/* Register regulator. */
-	regnode_fixed_register(sc->dev, &sc->init_def);
-	sc->attach_done = true;
+	rv = regnode_fixed_register(sc->dev, &sc->init_def);
+	if (rv == 0)
+		sc->attach_done = true;
 
 	bus_attach_children(dev);
 	return (0);

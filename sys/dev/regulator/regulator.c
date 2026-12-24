@@ -462,6 +462,21 @@ regnode_create(device_t pdev, regnode_class_t regnode_class,
 	return (regnode);
 }
 
+static void
+regnode_destroy(struct regnode *regnode)
+{
+
+	sysctl_ctx_free(&regnode->sysctl_ctx);
+	sx_destroy(&regnode->lock);
+	if (regnode->softc != NULL)
+		free(regnode->softc, M_REGULATOR);
+	if ((regnode->flags & REGULATOR_FLAGS_STATIC) == 0) {
+		free(__DECONST(char *, regnode->name), M_REGULATOR);
+		free(__DECONST(char *, regnode->parent_name), M_REGULATOR);
+	}
+	free(regnode, M_REGULATOR);
+}
+
 /* Register regulator object. */
 struct regnode *
 regnode_register(struct regnode *regnode)
@@ -471,13 +486,16 @@ regnode_register(struct regnode *regnode)
 #ifdef FDT
 	if (regnode->ofw_node <= 0)
 		regnode->ofw_node = ofw_bus_get_node(regnode->pdev);
-	if (regnode->ofw_node <= 0)
+	if (regnode->ofw_node <= 0) {
+		regnode_destroy(regnode);
 		return (NULL);
+	}
 #endif
 
 	rv = REGNODE_INIT(regnode);
 	if (rv != 0) {
 		printf("REGNODE_INIT failed: %d\n", rv);
+		regnode_destroy(regnode);
 		return (NULL);
 	}
 
