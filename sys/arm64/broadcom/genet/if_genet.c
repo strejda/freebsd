@@ -571,6 +571,8 @@ gen_enable_offload(struct gen_softc *sc)
 
 	check_ctrl = RD4(sc, GENET_RBUF_CHECK_CTRL);
 	buf_ctrl  = RD4(sc, GENET_RBUF_CTRL);
+	/* Keep the IP header aligned whether or not the status block is on. */
+	buf_ctrl |= GENET_RBUF_ALIGN_2B;
 	if ((if_getcapenable(sc->ifp) & IFCAP_RXCSUM) != 0) {
 		check_ctrl |= GENET_RBUF_CHECK_CTRL_EN;
 		buf_ctrl |= GENET_RBUF_64B_EN;
@@ -928,6 +930,14 @@ gen_init_locked(struct gen_softc *sc)
 
 	/* Setup RX filter */
 	gen_setup_rxfilter(sc);
+
+	/*
+	 * Program the 2-byte pad and the 64-byte status block before RX
+	 * DMA is enabled, so the first frame matches the software path.
+	 * A later ifconfig call writes the same register again, and frames
+	 * received after that write use the new value.
+	 */
+	gen_enable_offload(sc);
 
 	gen_init_txrings(sc);
 	gen_init_rxrings(sc);
