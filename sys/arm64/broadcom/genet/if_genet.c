@@ -1399,7 +1399,6 @@ gen_rxintr(struct gen_softc *sc, struct rx_queue *q)
 	for (n = 0; n < total; n++) {
 		bus_dmamap_sync(sc->rx_buf_tag, q->entries[index].map,
 		    BUS_DMASYNC_POSTREAD | BUS_DMASYNC_POSTWRITE);
-		bus_dmamap_unload(sc->rx_buf_tag, q->entries[index].map);
 
 		m = q->entries[index].mbuf;
 
@@ -1422,8 +1421,23 @@ gen_rxintr(struct gen_softc *sc, struct rx_queue *q)
 				    "error/frag %x csum %x\n", status,
 				    sb->rxcsum);
 			if_inc_counter(ifp, IFCOUNTER_IERRORS, 1);
+			/*
+			 * The cluster is still mapped.  Hand it back to the
+			 * device and retire the descriptor.  Leaving cons_idx
+			 * here makes every later interrupt rescore this slot,
+			 * so frames behind it are never delivered.
+			 */
+			bus_dmamap_sync(sc->rx_buf_tag, q->entries[index].map,
+			    BUS_DMASYNC_PREREAD);
+			index = RX_NEXT(index, q->nentries);
+			q->cons_idx = (q->cons_idx + 1) &
+			    GENET_RX_DMA_PROD_CONS_MASK;
+			WR4(sc, GENET_RX_DMA_CONS_INDEX(q->hwindex),
+			    q->cons_idx);
 			continue;
 		}
+
+		bus_dmamap_unload(sc->rx_buf_tag, q->entries[index].map);
 
 		error = gen_newbuf_rx(sc, q, index);
 		if (error != 0) {
